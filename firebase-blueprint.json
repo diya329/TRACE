@@ -1,0 +1,114 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated officer profile stored in Firestore with strict PII isolation.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "role": { "type": "string", "enum": ["FIELD_OFFICER", "SUPERVISOR", "ADMIN"] },
+        "unit": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["ACTIVE", "SUSPENDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "officerId", "displayName", "email", "role", "status", "createdAt", "updatedAt"]
+    },
+    "FieldTestRecord": {
+      "title": "FieldTestRecord",
+      "description": "Synced presumptive field test metadata, calibration summary, and Ed25519 signature digest.",
+      "type": "object",
+      "properties": {
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "officerName": { "type": "string", "maxLength": 120 },
+        "caseReference": { "type": "string", "maxLength": 64 },
+        "kitId": { "type": "string", "maxLength": 64 },
+        "testType": { "type": "string", "maxLength": 80 },
+        "sampleRef": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["DRAFT", "ANALYSED", "FINALIZED"] },
+        "presumptiveResult": { "type": "string", "enum": ["POSITIVE", "NEGATIVE", "INCONCLUSIVE", "INVALID_IMAGE", "PENDING"] },
+        "confidence": { "type": "number" },
+        "reviewStatus": { "type": "string", "enum": ["PENDING", "ACCEPTED", "FLAGGED", "RETEST_REQUIRED", "SUPERVISOR_VERIFIED"] },
+        "imageSha256": { "type": "string", "maxLength": 128 },
+        "signatureHex": { "type": "string", "maxLength": 256 },
+        "signingKeyId": { "type": "string", "maxLength": 64 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationSource": { "type": "string", "enum": ["GPS", "MANUAL_FALLBACK"] },
+        "isSimulated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "testId",
+        "ownerUid",
+        "officerId",
+        "officerName",
+        "caseReference",
+        "kitId",
+        "testType",
+        "sampleRef",
+        "status",
+        "presumptiveResult",
+        "confidence",
+        "reviewStatus",
+        "locationSource",
+        "isSimulated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustodyEvent": {
+      "title": "CustodyEvent",
+      "description": "Append-only forensic chain-of-custody event linked to a field test.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "testId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorOfficerId": { "type": "string", "maxLength": 32 },
+        "eventType": { "type": "string", "maxLength": 48 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "testId", "actorUid", "actorOfficerId", "eventType", "summary", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative and security audit trail entry.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 80 },
+        "resourceId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logId", "actorUid", "action", "resourceId", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private officer profile documents isolated per authenticated UID."
+    },
+    "/field_tests/{testId}": {
+      "schema": { "$ref": "#/entities/FieldTestRecord" },
+      "description": "Synced field test evidence summaries with terminal-state locking."
+    },
+    "/field_tests/{testId}/custody_events/{eventId}": {
+      "schema": { "$ref": "#/entities/CustodyEvent" },
+      "description": "Append-only chain-of-custody events subcollection governed by parent test ownership."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable security and configuration audit log."
+    }
+  }
+}

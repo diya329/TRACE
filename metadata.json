@@ -1,0 +1,6 @@
+{
+  "name": "TRACE — Test Recording, Analysis & Chain of Evidence",
+  "description": "Forensic colorimetric field drug-testing documentation, reference-card CIELAB colour calibration, presumptive classification, and Ed25519 tamper-evident chain of custody platform for law-enforcement officers.",
+  "requestFramePermissions": ["camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'diyabajpai98@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN' &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'ACTIVE'
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'officerId', 'displayName', 'email', 'role', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'officerId', 'displayName', 'email', 'role', 'status', 'unit', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.officerId is string && data.officerId.size() >= 2 && data.officerId.size() <= 32 && data.officerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.role in ['FIELD_OFFICER', 'SUPERVISOR', 'ADMIN']
+        && data.status in ['ACTIVE', 'SUSPENDED']
+        && (!('unit' in data) || (data.unit is string && data.unit.size() <= 120))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFieldTest(data) {
+      return data.keys().hasAll([
+          'testId', 'ownerUid', 'officerId', 'officerName', 'caseReference',
+          'kitId', 'testType', 'sampleRef', 'status', 'presumptiveResult',
+          'confidence', 'reviewStatus', 'locationSource', 'isSimulated',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'testId', 'ownerUid', 'officerId', 'officerName', 'caseReference',
+          'kitId', 'testType', 'sampleRef', 'status', 'presumptiveResult',
+          'confidence', 'reviewStatus', 'imageSha256', 'signatureHex',
+          'signingKeyId', 'latitude', 'longitude', 'locationSource',
+          'isSimulated', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.testId) && data.testId.size() <= 64
+        && isValidId(data.ownerUid)
+        && data.officerId is string && data.officerId.size() >= 2 && data.officerId.size() <= 32 && data.officerId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.officerName is string && data.officerName.size() >= 1 && data.officerName.size() <= 120
+        && data.caseReference is string && data.caseReference.size() >= 1 && data.caseReference.size() <= 64
+        && data.kitId is string && data.kitId.size() >= 1 && data.kitId.size() <= 64
+        && data.testType is string && data.testType.size() >= 1 && data.testType.size() <= 80
+        && data.sampleRef is string && data.sampleRef.size() >= 1 && data.sampleRef.size() <= 64
+        && data.status in ['DRAFT', 'ANALYSED', 'FINALIZED']
+        && data.presumptiveResult in ['POSITIVE', 'NEGATIVE', 'INCONCLUSIVE', 'INVALID_IMAGE', 'PENDING']
+        && data.confidence is number && data.confidence >= 0 && data.confidence <= 100
+        && data.reviewStatus in ['PENDING', 'ACCEPTED', 'FLAGGED', 'RETEST_REQUIRED', 'SUPERVISOR_VERIFIED']
+        && (!('imageSha256' in data) || (data.imageSha256 is string && data.imageSha256.size() <= 128))
+        && (!('signatureHex' in data) || (data.signatureHex is string && data.signatureHex.size() <= 256))
+        && (!('signingKeyId' in data) || (data.signingKeyId is string && data.signingKeyId.size() <= 64))
+        && (!('latitude' in data) || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
+        && (!('longitude' in data) || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
+        && data.locationSource in ['GPS', 'MANUAL_FALLBACK']
+        && data.isSimulated is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustodyEvent(data) {
+      return data.keys().hasAll(['eventId', 'testId', 'actorUid', 'actorOfficerId', 'eventType', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'testId', 'actorUid', 'actorOfficerId', 'eventType', 'summary', 'createdAt'])
+        && isValidId(data.eventId) && data.eventId.size() <= 64
+        && isValidId(data.testId) && data.testId.size() <= 64
+        && isValidId(data.actorUid)
+        && data.actorOfficerId is string && data.actorOfficerId.size() >= 1 && data.actorOfficerId.size() <= 32
+        && data.eventType is string && data.eventType.size() >= 1 && data.eventType.size() <= 48
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['logId', 'actorUid', 'action', 'resourceId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['logId', 'actorUid', 'action', 'resourceId', 'details', 'createdAt'])
+        && isValidId(data.logId) && data.logId.size() <= 64
+        && isValidId(data.actorUid)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.resourceId is string && data.resourceId.size() >= 1 && data.resourceId.size() <= 128
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    // === Collection: /users/{userId} (Strict PII Isolation) ===
+    match /users/{userId} {
+      allow get: if isVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerified() && isAdmin();
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (request.auth.uid == userId && incoming().role == 'FIELD_OFFICER' && incoming().status == 'ACTIVE')
+          || isAdmin()
+        );
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'unit', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // === Collection: /field_tests/{testId} ===
+    match /field_tests/{testId} {
+      allow get: if isVerified() && isValidId(testId) && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow list: if isVerified() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isVerified()
+        && isValidId(testId)
+        && isValidFieldTest(incoming())
+        && incoming().testId == testId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(testId)
+        && isValidFieldTest(incoming())
+        && incoming().testId == existing().testId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().status != 'FINALIZED' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'presumptiveResult', 'confidence', 'reviewStatus',
+              'imageSha256', 'signatureHex', 'signingKeyId', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if false;
+
+      // === Subcollection: /field_tests/{testId}/custody_events/{eventId} ===
+      match /custody_events/{eventId} {
+        allow get: if isVerified()
+          && isValidId(testId)
+          && isValidId(eventId)
+          && exists(/databases/$(database)/documents/field_tests/$(testId))
+          && (
+            get(/databases/$(database)/documents/field_tests/$(testId)).data.ownerUid == request.auth.uid
+            || isAdmin()
+          );
+        allow list: if isVerified()
+          && exists(/databases/$(database)/documents/field_tests/$(testId))
+          && (
+            get(/databases/$(database)/documents/field_tests/$(testId)).data.ownerUid == request.auth.uid
+            || isAdmin()
+          );
+        allow create: if isVerified()
+          && isValidId(testId)
+          && isValidId(eventId)
+          && isValidCustodyEvent(incoming())
+          && incoming().eventId == eventId
+          && incoming().testId == testId
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/field_tests/$(testId))
+          && (
+            get(/databases/$(database)/documents/field_tests/$(testId)).data.ownerUid == request.auth.uid
+            || isAdmin()
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // === Collection: /audit_logs/{logId} ===
+    match /audit_logs/{logId} {
+      allow get: if isVerified() && isValidId(logId) && isAdmin();
+      allow list: if isVerified() && isAdmin();
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().logId == logId
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
